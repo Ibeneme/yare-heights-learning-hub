@@ -8,7 +8,7 @@
  *   api-base   server origin (required)
  *   token      JWT. With a token it reads /mine (role-filtered); without one /public (login page)
  *   view       "banners" (default): banner + maintenance strips   |   "feed": announcement cards
- *   refresh    polling interval in seconds (default 60; 0 disables)
+ *   refresh    polling interval in seconds while the page is visible (default 300; 0 disables)
  * Properties
  *   socket     a socket.io client; refetches on the server's "announcements:changed" event
  * Events (bubbling, composed)
@@ -110,6 +110,7 @@ export class YareAnnouncements extends HTMLElement {
   private data: Payload = { banners: [], maintenance: [], announcements: [] };
   private dismissed = new Set<string>(readDismissed());
   private timer: number | undefined;
+  private lastLoad = 0;
   private inflight: AbortController | null = null;
   private _socket: SocketLike | null = null;
   private onChanged = () => void this.load();
@@ -136,11 +137,13 @@ export class YareAnnouncements extends HTMLElement {
 
   connectedCallback() {
     window.addEventListener("yare:maintenance", this.onMaintenanceEvent);
+    document.addEventListener("visibilitychange", this.refreshIfDue);
     void this.load();
     this.schedule();
   }
   disconnectedCallback() {
     window.removeEventListener("yare:maintenance", this.onMaintenanceEvent);
+    document.removeEventListener("visibilitychange", this.refreshIfDue);
     window.clearInterval(this.timer);
     this.inflight?.abort();
     this._socket?.off("announcements:changed", this.onChanged);
@@ -157,15 +160,25 @@ export class YareAnnouncements extends HTMLElement {
     return this.load();
   }
 
+  private get refreshMs() {
+    return Number(this.getAttribute("refresh") ?? 300) * 1000;
+  }
+
   private schedule() {
     window.clearInterval(this.timer);
-    const s = Number(this.getAttribute("refresh") ?? 60);
-    if (s > 0) this.timer = window.setInterval(() => void this.load(), s * 1000);
+    if (this.refreshMs > 0) this.timer = window.setInterval(this.refreshIfDue, this.refreshMs);
   }
+
+  /** Hidden tabs don't poll; they catch up when shown again. The 1 s slack absorbs timer jitter. */
+  private refreshIfDue = () => {
+    const ms = this.refreshMs;
+    if (ms > 0 && !document.hidden && Date.now() - this.lastLoad >= ms - 1000) void this.load();
+  };
 
   private async load() {
     const base = (this.getAttribute("api-base") || "").replace(/\/$/, "");
     if (!base) return;
+    this.lastLoad = Date.now();
     const token = this.getAttribute("token");
     this.inflight?.abort();
     this.inflight = new AbortController();
