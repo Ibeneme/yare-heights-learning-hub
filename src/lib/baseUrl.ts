@@ -7,7 +7,7 @@ export const BASE_URL =
   (window.location.hostname === "localhost" ||
     window.location.hostname === "127.0.0.1")
     ? "http://localhost:5001"
-    : "https://yare-server-i3th.onrender.com");
+    : "https://yare-api.ibenemeikenna2021.workers.dev");
 
 // https://yare-server-i3th.onrender.com
 //`http://localhost:5001`
